@@ -476,7 +476,10 @@ class NativeDownloadEngine(
                         addOption("--audio-quality", "192K")
                         addOption("-o", "${workDir.absolutePath}/out.%(ext)s")
                         resolved.referer?.let { addOption("--add-header", "Referer:$it") }
-                        cookieStore.getNetscapeFileForUrl(targetUrl)?.let { cf ->
+                        val mp3CookieFile = cookieStore.getNetscapeFileForUrl(targetUrl)
+                            ?: cookieStore.getNetscapeFileForUrl(resolved.resolved_url)
+                            ?: cookieStore.getNetscapeFileForUrl(resolved.source_url)
+                        mp3CookieFile?.let { cf ->
                             addOption("--cookies", cf.absolutePath)
                         }
                     }
@@ -528,7 +531,10 @@ class NativeDownloadEngine(
                         addOption("--remux-video", "mp4")
                         addOption("-o", "${workDir.absolutePath}/out.%(ext)s")
                         resolved.referer?.let { addOption("--add-header", "Referer:$it") }
-                        cookieStore.getNetscapeFileForUrl(targetUrl)?.let { cf ->
+                        val mp3CookieFile = cookieStore.getNetscapeFileForUrl(targetUrl)
+                            ?: cookieStore.getNetscapeFileForUrl(resolved.resolved_url)
+                            ?: cookieStore.getNetscapeFileForUrl(resolved.source_url)
+                        mp3CookieFile?.let { cf ->
                             addOption("--cookies", cf.absolutePath)
                         }
                     }

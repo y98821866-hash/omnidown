@@ -3,6 +3,7 @@ import {
   createDownloadTask,
   deleteDownloadTask,
   listDownloadTasks,
+  loginCookieWeb,
   resolveMediaLink,
   subscribeWebTaskUpdates,
 } from "./api";
@@ -19,11 +20,95 @@ import { SettingsDrawer } from "./components/SettingsDrawer";
 import { TaskList } from "./components/TaskList";
 import { isNativeAndroidApp } from "./engine/nativeBridge";
 import { APK_RELEASE_URL } from "./engine/serverlessResolver";
+import { detectPlatformStrict } from "./engine/socialParsers";
 import type { ResolvedMedia, TargetFormat, TaskStatusResponse } from "./types";
 import { extractUrlsFromText, formatShortUrlLabel } from "./utils/links";
 
 const LAST_CLIPBOARD_KEY = "omnidown_last_clip_url";
 const HIDE_APK_BANNER_KEY = "omnidown_hide_apk_bar";
+
+const PRESET_LOGIN_LABELS: Record<string, string> = {
+  bilibili: "哔哩哔哩 (B站)",
+  douyin: "抖音",
+  xiaohongshu: "小红书",
+  youtube: "YouTube",
+  twitter: "X (Twitter)",
+  instagram: "Instagram",
+  tiktok: "TikTok",
+};
+
+const AUTH_ERROR_PATTERN =
+  /登录|cookie|访问限制|风控|会员|年龄|权限|私密|受限|401|403|login|sign in|members|age|private|bot|captcha/i;
+
+const EXPANDED_PLAT_TAG_RE = /\[([a-z0-9_]+)\]/i;
+const EXPANDED_TARGET_TAG_RE = /\[target:(https?:\/\/[^\]\s]+)\]/i;
+
+function cleanAuthErrorDisplay(errorMsg: string): string {
+  return errorMsg
+    .replace(/\s*\[target:https?:\/\/[^\]\s]+\]/gi, "")
+    .replace(/\s*\[(bilibili|douyin|xiaohongshu|youtube|twitter|instagram|tiktok)\]/gi, "")
+    .trim();
+}
+
+function inferLoginRetryTarget(
+  failedText: string,
+  errorMsg: string | null,
+  isNative: boolean
+): { target: string; label: string } | null {
+  if (!isNative || !errorMsg || !AUTH_ERROR_PATTERN.test(errorMsg)) {
+    return null;
+  }
+
+  // 1. Highest priority: backend 302-expanded explicit target or preset tag (handles shorteners like t.cn / bit.ly)
+  const platTag = EXPANDED_PLAT_TAG_RE.exec(errorMsg)?.[1]?.toLowerCase();
+  if (platTag && PRESET_LOGIN_LABELS[platTag]) {
+    return { target: platTag, label: PRESET_LOGIN_LABELS[platTag] };
+  }
+
+  const expandedUrl = EXPANDED_TARGET_TAG_RE.exec(errorMsg)?.[1];
+  if (expandedUrl) {
+    const expPlat = detectPlatformStrict(expandedUrl);
+    if (PRESET_LOGIN_LABELS[expPlat]) {
+      return { target: expPlat, label: PRESET_LOGIN_LABELS[expPlat] };
+    }
+    try {
+      const parsedExp = new URL(expandedUrl);
+      if (parsedExp.protocol === "http:" || parsedExp.protocol === "https:") {
+        const host = parsedExp.hostname.replace(/^www\./i, "");
+        if (host) return { target: expandedUrl, label: host };
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  for (const [scope, label] of Object.entries(PRESET_LOGIN_LABELS)) {
+    if (errorMsg.toLowerCase().includes(scope) || errorMsg.includes(label)) {
+      return { target: scope, label };
+    }
+  }
+
+  // 2. Next priority: inspect user's raw input URL
+  const firstUrl = extractUrlsFromText(failedText)[0];
+  if (firstUrl) {
+    const plat = detectPlatformStrict(firstUrl);
+    if (PRESET_LOGIN_LABELS[plat]) {
+      return { target: plat, label: PRESET_LOGIN_LABELS[plat] };
+    }
+    try {
+      const parsed = new URL(firstUrl);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+        const host = parsed.hostname.replace(/^www\./i, "");
+        if (host) {
+          return { target: firstUrl, label: host };
+        }
+      }
+    } catch {
+      // ignore invalid URL
+    }
+  }
+  return null;
+}
 
 function readAndClearIncomingQueryShare(): string | null {
   const params = new URLSearchParams(window.location.search);
@@ -40,7 +125,9 @@ export default function App() {
   const isNative = isNativeAndroidApp();
 
   const [inputText, setInputText] = useState("");
+  const [lastAttemptText, setLastAttemptText] = useState("");
   const [resolving, setResolving] = useState(false);
+  const [loggingInAndRetrying, setLoggingInAndRetrying] = useState(false);
   const [resolveError, setResolveError] = useState<string | null>(null);
   const [resolvedMedia, setResolvedMedia] = useState<ResolvedMedia | null>(null);
 
@@ -54,9 +141,15 @@ export default function App() {
 
   const detectedUrls = useMemo(() => extractUrlsFromText(inputText), [inputText]);
 
+  const loginRetryTarget = useMemo(
+    () => inferLoginRetryTarget(lastAttemptText || inputText, resolveError, isNative),
+    [lastAttemptText, inputText, resolveError, isNative]
+  );
+
   const triggerResolve = useCallback(async (rawText: string) => {
     const trimmed = rawText.trim();
     if (!trimmed) return;
+    setLastAttemptText(trimmed);
     setResolving(true);
     setResolveError(null);
     try {
@@ -68,6 +161,24 @@ export default function App() {
       setResolving(false);
     }
   }, []);
+
+  const handleLoginAndAutoRetry = async () => {
+    if (!loginRetryTarget || loggingInAndRetrying || resolving) return;
+    setLoggingInAndRetrying(true);
+    try {
+      const res = await loginCookieWeb(loginRetryTarget.target);
+      if (res.saved) {
+        const retryText = (lastAttemptText || inputText).trim();
+        if (retryText) {
+          await triggerResolve(retryText);
+        }
+      }
+    } catch (err) {
+      setResolveError(err instanceof Error ? err.message : "网页登录提取失败，请重试");
+    } finally {
+      setLoggingInAndRetrying(false);
+    }
+  };
 
   // Subscribe to task updates (both Web Serverless reactive stream and Android Native push callback)
   useEffect(() => {
@@ -324,8 +435,22 @@ export default function App() {
         )}
 
         {resolveError && (
-          <div className="alert-banner alert-error" role="alert">
-            {resolveError}
+          <div className="alert-banner alert-error alert-error-stack" role="alert">
+            <span>{cleanAuthErrorDisplay(resolveError)}</span>
+            {loginRetryTarget && (
+              <button
+                type="button"
+                className="btn btn-primary btn-compact alert-retry-btn"
+                disabled={loggingInAndRetrying || resolving}
+                onClick={() => void handleLoginAndAutoRetry()}
+              >
+                <span>
+                  {loggingInAndRetrying
+                    ? `正在等待登录 ${loginRetryTarget.label}...`
+                    : `去登录 ${loginRetryTarget.label} 并自动重试`}
+                </span>
+              </button>
+            )}
           </div>
         )}
 

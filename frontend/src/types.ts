@@ -103,6 +103,18 @@ export interface CookieStatusItem {
   label: string;
   configured: boolean;
   updated_at?: number | null;
+  can_web_login?: boolean;
+  login_url?: string | null;
+  is_custom?: boolean;
+}
+
+export interface CookieLoginResult {
+  saved: boolean;
+  scope: string;
+  label: string;
+  cookie_count: number;
+  cookies: CookieStatusItem[];
+  message: string;
 }
 
 export interface EngineInfoResponse {

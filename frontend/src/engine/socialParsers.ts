@@ -6,11 +6,22 @@ import type {
 } from "../types";
 
 const PLATFORM_DOMAIN_MAP: Array<[PlatformId, string[]]> = [
-  ["bilibili", ["bilibili.com", "b23.tv", "bilivideo.com", "hdslb.com"]],
-  ["douyin", ["douyin.com", "iesdouyin.com", "douyinpic.com", "douyinvod.com"]],
+  ["bilibili", ["bilibili.com", "b23.tv", "bilivideo.com", "bilivideo.cn", "hdslb.com"]],
+  [
+    "douyin",
+    [
+      "douyin.com",
+      "iesdouyin.com",
+      "douyinpic.com",
+      "douyinvod.com",
+      "douyinstatic.com",
+      "snssdk.com",
+      "amemv.com",
+    ],
+  ],
   ["xiaohongshu", ["xiaohongshu.com", "xhslink.com", "xhscdn.com"]],
   ["youtube", ["youtube.com", "youtu.be", "googlevideo.com", "ytimg.com"]],
-  ["tiktok", ["tiktok.com", "tiktokcdn.com"]],
+  ["tiktok", ["tiktok.com", "tiktokcdn.com", "tiktokcdn-us.com", "tiktokcdn-eu.com", "tiktokv.com"]],
   ["twitter", ["twitter.com", "x.com", "twimg.com", "t.co"]],
   ["instagram", ["instagram.com", "cdninstagram.com", "instagr.am"]],
   ["reddit", ["reddit.com", "redd.it", "v.redd.it", "i.redd.it"]],

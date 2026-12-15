@@ -409,6 +409,18 @@ textarea {
   color: var(--danger-fg);
 }
 
+.alert-error-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.alert-retry-btn {
+  align-self: stretch;
+  min-height: 42px;
+}
+
 /* Empty State & Tasks */
 .empty-state {
   border: 1px dashed var(--border-strong);
@@ -1011,4 +1023,103 @@ textarea {
   font-size: 0.8125rem;
   color: var(--fmt-png-fg);
   font-weight: 600;
+}
+
+.cookie-notice.is-error {
+  color: var(--danger-fg);
+}
+
+.cookie-login-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cookie-login-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+}
+
+.cookie-login-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cookie-login-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cookie-login-state {
+  font-size: 0.75rem;
+  color: var(--ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cookie-login-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.custom-login-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.custom-login-form {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.custom-login-form .text-field {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  font-size: 0.875rem;
+}
+
+.manual-cookie-details {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-control);
+  padding: 10px 12px;
+  background: var(--bg-surface);
+}
+
+.manual-cookie-toggle {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  cursor: pointer;
+  font-size: 0.825rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.manual-cookie-inner {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }

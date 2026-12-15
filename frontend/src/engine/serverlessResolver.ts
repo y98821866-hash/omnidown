@@ -8,7 +8,7 @@ import {
 } from "./socialParsers";
 
 export const APK_RELEASE_URL =
-  "https://github.com/y98821866-hash/omnidown/releases/latest/download/OmniDown-v2.0.0.apk";
+  "https://github.com/y98821866-hash/omnidown/releases/latest/download/OmniDown-v2.1.0.apk";
 
 const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "webp", "gif", "bmp", "avif", "svg", "heic"]);
 const VIDEO_EXTS = new Set(["mp4", "m4v", "mov", "webm", "mkv"]);

@@ -1,4 +1,9 @@
-import type { CookieStatusItem, ResolvedMedia, TaskStatusResponse } from "../types";
+import type {
+  CookieLoginResult,
+  CookieStatusItem,
+  ResolvedMedia,
+  TaskStatusResponse,
+} from "../types";
 
 export interface OmniNativeInterface {
   getEngineInfoJson(): string;
@@ -10,7 +15,9 @@ export interface OmniNativeInterface {
   shareTaskFile(taskId: string): void;
   listCookiesJson(): string;
   saveCookie(scope: string, cookieText: string): string;
+  saveCookieAsync?(callId: string, scope: string, cookieText: string): void;
   clearCookie(scope: string): string;
+  loginCookieWebAsync(callId: string, targetScopeOrUrl: string): void;
   updateYtdlpAsync(callId: string): void;
   readClipboardText(): string;
 }
@@ -116,14 +123,30 @@ export function nativeListCookies(): CookieStatusItem[] {
   }
 }
 
-export function nativeSaveCookie(scope: string, text: string): CookieStatusItem[] {
-  if (!window.OmniNative) return [];
-  return JSON.parse(window.OmniNative.saveCookie(scope, text)) as CookieStatusItem[];
+export function nativeSaveCookie(scope: string, text: string): Promise<CookieStatusItem[]> {
+  const native = window.OmniNative;
+  if (!native) return Promise.resolve([]);
+  if (typeof native.saveCookieAsync === "function") {
+    return invokeNativeAsync<CookieStatusItem[]>((n, id) =>
+      n.saveCookieAsync!(id, scope, text)
+    );
+  }
+  try {
+    return Promise.resolve(JSON.parse(native.saveCookie(scope, text)) as CookieStatusItem[]);
+  } catch (err) {
+    return Promise.reject(err instanceof Error ? err : new Error("保存 Cookie 失败"));
+  }
 }
 
 export function nativeClearCookie(scope: string): CookieStatusItem[] {
   if (!window.OmniNative) return [];
   return JSON.parse(window.OmniNative.clearCookie(scope)) as CookieStatusItem[];
+}
+
+export function nativeLoginCookieWeb(targetScopeOrUrl: string): Promise<CookieLoginResult> {
+  return invokeNativeAsync<CookieLoginResult>((n, id) =>
+    n.loginCookieWebAsync(id, targetScopeOrUrl)
+  );
 }
 
 export function nativeUpdateYtdlp(): Promise<{ message: string; version?: string }> {

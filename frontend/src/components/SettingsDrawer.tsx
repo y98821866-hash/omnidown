@@ -3,6 +3,7 @@ import {
   clearCookieScope,
   getEngineInfo,
   listCookies,
+  loginCookieWeb,
   saveCookieScope,
   triggerNativeYtdlpUpdate,
 } from "../api";
@@ -26,9 +27,12 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [cookies, setCookies] = useState<CookieStatusItem[]>([]);
   const [activeScope, setActiveScope] = useState<string>("douyin");
   const [cookieDraft, setCookieDraft] = useState<string>("");
+  const [customSiteInput, setCustomSiteInput] = useState<string>("");
+  const [loginBusyTarget, setLoginBusyTarget] = useState<string | null>(null);
+  const [showManual, setShowManual] = useState<boolean>(false);
   const [saving, setSaving] = useState(false);
   const [updatingEngine, setUpdatingEngine] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; isError?: boolean } | null>(null);
 
   useEffect(() => {
     getEngineInfo().then(setEngineInfo).catch(() => undefined);
@@ -36,6 +40,41 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       listCookies().then(setCookies).catch(() => undefined);
     }
   }, [isNative]);
+
+  const handleWebLogin = async (targetScopeOrUrl: string) => {
+    const cleaned = targetScopeOrUrl.trim();
+    if (!cleaned || loginBusyTarget) return;
+    setLoginBusyTarget(cleaned);
+    setNotice(null);
+    try {
+      const res = await loginCookieWeb(cleaned);
+      if (Array.isArray(res.cookies) && res.cookies.length > 0) {
+        setCookies(res.cookies);
+      } else {
+        const refreshed = await listCookies();
+        setCookies(refreshed);
+      }
+      if (res.saved) {
+        setNotice({ text: res.message || `已自动提取并保存 ${res.label} 登录态` });
+        if (cleaned === customSiteInput.trim()) {
+          setCustomSiteInput("");
+        }
+      }
+    } catch (err) {
+      setNotice({
+        text: err instanceof Error ? err.message : "网页登录提取失败",
+        isError: true,
+      });
+    } finally {
+      setLoginBusyTarget(null);
+    }
+  };
+
+  const handleCustomSiteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customSiteInput.trim()) return;
+    await handleWebLogin(customSiteInput.trim());
+  };
 
   const handleSaveCookie = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,22 +85,30 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       const updated = await saveCookieScope(activeScope, cookieDraft.trim());
       setCookies(updated);
       setCookieDraft("");
-      setNotice("Cookie 已保存至手机本地沙箱并即时生效");
+      setNotice({ text: "Cookie 已保存至手机本地沙箱并即时生效" });
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "保存失败");
+      setNotice({
+        text: err instanceof Error ? err.message : "保存失败",
+        isError: true,
+      });
     } finally {
       setSaving(false);
     }
   };
 
-  const handleClearCookie = async (scope: string) => {
+  const handleClearCookie = async (scope: string, label?: string) => {
     setNotice(null);
     try {
       const updated = await clearCookieScope(scope);
       setCookies(updated);
-      setNotice("已清除该平台 Cookie");
+      setNotice({
+        text: `已清除${label ? ` ${label}` : "该平台"} Cookie 并退出内置网页登录态`,
+      });
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "清除失败");
+      setNotice({
+        text: err instanceof Error ? err.message : "清除失败",
+        isError: true,
+      });
     }
   };
 
@@ -71,15 +118,20 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     setNotice(null);
     try {
       const msg = await triggerNativeYtdlpUpdate();
-      setNotice(msg);
+      setNotice({ text: msg });
       const refreshed = await getEngineInfo();
       setEngineInfo(refreshed);
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "内核更新失败，请检查手机网络");
+      setNotice({
+        text: err instanceof Error ? err.message : "内核更新失败，请检查手机网络",
+        isError: true,
+      });
     } finally {
       setUpdatingEngine(false);
     }
   };
+
+  const webLoginItems = cookies.filter((c) => c.can_web_login !== false && c.scope !== "global");
 
   return (
     <div className="sheet-backdrop" onClick={onClose} role="presentation">
@@ -108,7 +160,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               role="tab"
               aria-selected={tab === "install"}
               className={`tab-btn ${tab === "install" ? "is-active" : ""}`}
-              onClick={() => setTab("install")}
+              onClick={() => {
+                setNotice(null);
+                setTab("install");
+              }}
             >
               离线引擎与热更新
             </button>
@@ -117,7 +172,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               role="tab"
               aria-selected={tab === "cookies"}
               className={`tab-btn ${tab === "cookies" ? "is-active" : ""}`}
-              onClick={() => setTab("cookies")}
+              onClick={() => {
+                setNotice(null);
+                setTab("cookies");
+              }}
             >
               平台 Cookie 登录态
             </button>
@@ -144,7 +202,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     选择框；下载文件自动存入手机相册与下载目录。
                   </p>
                 </div>
-                {notice && <p className="cookie-notice">{notice}</p>}
+                {notice && (
+                  <p className={`cookie-notice ${notice.isError ? "is-error" : ""}`}>
+                    {notice.text}
+                  </p>
+                )}
                 <button
                   type="button"
                   className="btn btn-primary btn-block"
@@ -163,7 +225,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 <div className="apk-promo-box">
                   <h3>Android 手机推荐安装独立版 APK</h3>
                   <p>
-                    APK 内置完整离线 <code>yt-dlp + FFmpeg</code> 内核，彻底摆脱浏览器跨域限制，电脑关机时支持
+                    APK 内置完整离线 <code>yt-dlp + FFmpeg</code> 内核与手机一键网页登录提取
+                    Cookie，彻底摆脱浏览器跨域限制，电脑关机时支持
                     YouTube、B站、抖音、小红书、TikTok、X、IG 等 1000+ 站点及系统分享菜单一键唤起。
                   </p>
                   <a
@@ -191,59 +254,143 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
         {isNative && tab === "cookies" && (
           <div className="settings-body">
             <p className="settings-note">
-              所有 Cookie 仅保存在你手机本地应用私有沙箱内，绝不上传任何第三方服务器。遇到需登录高清画质或风控时粘贴{" "}
-              <code>k=v; ...</code> 或 Netscape <code>cookies.txt</code> 即可。
+              无需电脑或手抠文本：点击平台即可在隔离网页中直接登录，App
+              自动提取完整登录态保存在你手机本地私有沙箱内，绝不上传任何第三方服务器。
             </p>
 
-            <div className="cookie-status-list">
-              {cookies.map((c) => (
-                <div key={c.scope} className="cookie-row">
-                  <button
-                    type="button"
-                    className={`cookie-scope-pill ${activeScope === c.scope ? "is-selected" : ""}`}
-                    onClick={() => setActiveScope(c.scope)}
-                  >
-                    <span>{c.label}</span>
-                    {c.configured && (
-                      <span className="cookie-ok">
-                        <IconCheck size={14} /> 已配置
+            {notice && (
+              <p className={`cookie-notice ${notice.isError ? "is-error" : ""}`}>{notice.text}</p>
+            )}
+
+            <div className="cookie-login-list">
+              {webLoginItems.map((c) => {
+                const busy = loginBusyTarget === c.scope;
+                return (
+                  <div key={c.scope} className="cookie-login-card">
+                    <div className="cookie-login-info">
+                      <span className="cookie-login-name">
+                        {c.is_custom ? `自定义 · ${c.label}` : c.label}
                       </span>
-                    )}
-                  </button>
-                  {c.configured && (
-                    <button
-                      type="button"
-                      className="text-link-btn danger-link"
-                      onClick={() => void handleClearCookie(c.scope)}
-                    >
-                      清除
-                    </button>
-                  )}
-                </div>
-              ))}
+                      <span className="cookie-login-state">
+                        {c.configured ? (
+                          <span className="cookie-ok">
+                            <IconCheck size={14} /> 已登录就绪
+                          </span>
+                        ) : (
+                          "未登录（仅公开画质）"
+                        )}
+                      </span>
+                    </div>
+
+                    <div className="cookie-login-actions">
+                      <button
+                        type="button"
+                        aria-label={`网页登录 ${c.label}`}
+                        className={`btn btn-compact ${c.configured ? "btn-secondary" : "btn-primary"}`}
+                        disabled={Boolean(loginBusyTarget)}
+                        onClick={() => void handleWebLogin(c.scope)}
+                      >
+                        <span>
+                          {busy ? "登录中..." : c.configured ? "重新登录" : "去网页登录"}
+                        </span>
+                      </button>
+
+                      {c.configured && (
+                        <button
+                          type="button"
+                          aria-label={`退出并清除 ${c.label}`}
+                          className="text-link-btn danger-link"
+                          disabled={Boolean(loginBusyTarget)}
+                          onClick={() => void handleClearCookie(c.scope, c.label)}
+                        >
+                          退出并清除
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
-            <form className="cookie-form" onSubmit={handleSaveCookie}>
-              <label className="section-label" htmlFor="cookie-textarea">
-                更新「{cookies.find((c) => c.scope === activeScope)?.label || activeScope}」Cookie
+            <form className="custom-login-box" onSubmit={handleCustomSiteSubmit}>
+              <label className="section-label" htmlFor="custom-site-input">
+                自定义任意网站一键登录（支持 1000+ 站点）
               </label>
-              <textarea
-                id="cookie-textarea"
-                className="text-area"
-                rows={4}
-                placeholder="粘贴 Cookie: SESSDATA=... 或完整 Netscape cookies.txt"
-                value={cookieDraft}
-                onChange={(e) => setCookieDraft(e.target.value)}
-              />
-              {notice && <p className="cookie-notice">{notice}</p>}
-              <button
-                type="submit"
-                className="btn btn-primary btn-block"
-                disabled={saving || !cookieDraft.trim()}
-              >
-                {saving ? "正在保存..." : "保存平台 Cookie"}
-              </button>
+              <div className="custom-login-form">
+                <input
+                  id="custom-site-input"
+                  type="text"
+                  className="text-field"
+                  placeholder="输入任意需登录的网站，如 nicovideo.jp 或完整链接"
+                  value={customSiteInput}
+                  onChange={(e) => setCustomSiteInput(e.target.value)}
+                />
+                <button
+                  type="submit"
+                  className="btn btn-secondary btn-compact"
+                  disabled={Boolean(loginBusyTarget) || !customSiteInput.trim()}
+                >
+                  <span>打开网页登录</span>
+                </button>
+              </div>
             </form>
+
+            <div className="manual-cookie-details">
+              <button
+                type="button"
+                className="manual-cookie-toggle"
+                aria-expanded={showManual}
+                onClick={() => setShowManual((v) => !v)}
+              >
+                <span>高级备用：手动粘贴 cookies.txt 或 Cookie 字符串</span>
+                <span>{showManual ? "收起" : "展开"}</span>
+              </button>
+              {showManual && (
+                <div className="manual-cookie-inner">
+                  <div className="cookie-status-list">
+                    {cookies.map((c) => (
+                      <div key={c.scope} className="cookie-row">
+                        <button
+                          type="button"
+                          className={`cookie-scope-pill ${activeScope === c.scope ? "is-selected" : ""}`}
+                          onClick={() => setActiveScope(c.scope)}
+                        >
+                          <span>{c.label}</span>
+                          {c.configured && (
+                            <span className="cookie-ok">
+                              <IconCheck size={14} />
+                            </span>
+                          )}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <form className="cookie-form" onSubmit={handleSaveCookie}>
+                    <label className="section-label" htmlFor="cookie-textarea">
+                      手动写入「
+                      {cookies.find((c) => c.scope === activeScope)?.label || activeScope}
+                      」Cookie
+                    </label>
+                    <textarea
+                      id="cookie-textarea"
+                      className="text-area"
+                      rows={3}
+                      placeholder="粘贴 Cookie: SESSDATA=... 或完整 Netscape cookies.txt"
+                      value={cookieDraft}
+                      onChange={(e) => setCookieDraft(e.target.value)}
+                    />
+                    <button
+                      type="submit"
+                      className="btn btn-secondary btn-block"
+                      disabled={saving || !cookieDraft.trim()}
+                    >
+                      {saving ? "正在保存..." : "手动保存平台 Cookie"}
+                    </button>
+                  </form>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>

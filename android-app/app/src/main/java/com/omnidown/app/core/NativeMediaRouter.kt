@@ -291,11 +291,19 @@ class NativeMediaRouter(
             resolveViaEmbeddedYtdlp(targetUrl, expandedUrl)
         } catch (e: Exception) {
             val msg = (e.message ?: "").lowercase(Locale.ROOT)
-            if (effectivePlat in setOf("douyin", "xiaohongshu", "bilibili", "instagram", "twitter", "youtube") &&
-                (listOf("cookie", "login", "sign in", "403", "captcha").any { msg.contains(it) } ||
-                    effectivePlat in setOf("douyin", "xiaohongshu"))
+            val authTriggered = listOf(
+                "cookie", "login", "sign in", "401", "403", "captcha", "members", "age", "private", "bot"
+            ).any { msg.contains(it) }
+            if (effectivePlat in setOf("douyin", "xiaohongshu", "bilibili", "instagram", "twitter", "youtube", "tiktok") &&
+                (authTriggered || effectivePlat in setOf("douyin", "xiaohongshu"))
             ) {
-                throw IllegalStateException("该平台（$effectivePlat）触发了登录或访问限制，请点击右上角设置粘贴对应平台 Cookie 后重试。")
+                val label = SandboxCookieStore.SCOPE_LABELS[effectivePlat] ?: effectivePlat
+                throw IllegalStateException("该平台（$label [$effectivePlat]）触发了登录或访问限制，请直接点击下方一键登录该平台并自动重试。")
+            }
+            if (authTriggered) {
+                val hostLabel = runCatching { URI(expandedUrl).host?.removePrefix("www.") }.getOrNull().orEmpty()
+                val siteTag = if (hostLabel.isNotBlank()) "（$hostLabel）" else ""
+                throw IllegalStateException("该网站${siteTag}触发了登录或访问限制 [target:$expandedUrl]，请点击下方打开网页登录保存 Cookie 后自动重试。")
             }
             throw IllegalStateException("未能从该链接识别出可下载的视频、音频、图片或文件：${e.message ?: "请检查链接是否有效"}")
         }

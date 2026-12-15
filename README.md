@@ -1,4 +1,4 @@
-# 万象下载 OmniDown v2.0（免开电脑独立运行版）
+# 万象下载 OmniDown v2.1（免开电脑独立运行版）
 
 全平台手机端视频、音频、无损图片与文件下载软件。**无需开启任何电脑、无需自建或续费云服务器，手机 24 小时随时独立可用**。
 
@@ -13,12 +13,14 @@
 ## 两种手机独立使用方式（电脑关闭照常运行）
 
 ### 1. Android 原生独立软件（强烈推荐 Android 手机安装）
-- **安装包直链**：[点击下载 OmniDown-v2.0.0.apk](https://github.com/y98821866-hash/omnidown/releases/latest/download/OmniDown-v2.0.0.apk)
+- **安装包直链**：[点击下载 OmniDown-v2.1.0.apk](https://github.com/y98821866-hash/omnidown/releases/latest/download/OmniDown-v2.1.0.apk)
 - **内置离线全能内核**：APK 内部直接集成了完整的 **`yt-dlp`（支持 YouTube、B站、抖音、小红书、TikTok、X/Twitter、Instagram、微博等 1000+ 站点）** + 原生 **`FFmpeg`** + 原生 **`ExifInterface` 无损 PNG 转换器**。
+- **手机内置网页一键登录提取 Cookie（v2.1 新增）**：
+  - 无需开电脑、无需手动提取 `cookies.txt`：在右上角「设置 → 平台 Cookie 登录态」点击 **B站 / 抖音 / 小红书 / YouTube / X (Twitter) / Instagram / TikTok** 或输入**任意自定义网站网址**，即可在隔离网页中直接登录并一键自动保存完整 `HttpOnly` 高画质凭证至手机私有沙箱（支持顶栏一键切换电脑版网页扫码、防访客空壳校验及单平台精准退出换号）；
+  - 粘贴或分享受限链接时，提示条直接提供 **「去登录该平台并自动重试」** 按钮，登录完成后自动重新解析并弹出 `MP4 / MP3 / PNG` 选择面板。
 - **系统级直达弹窗**：
-  - 在抖音、小红书、B站、YouTube 等任意 App 点系统 **「分享 → 万象下载」**，立即弹出 `MP4 / MP3 / PNG` 选择框；
-  - 点击链接选择 **「用万象下载选择 MP4/MP3/PNG」** 打开，同样直接弹出格式选择框；
-  - 下载完成的文件自动存入手机系统相册（`Movies/OmniDown`、`Pictures/OmniDown`）、音乐（`Music/OmniDown`）与下载（`Download/OmniDown`）目录，并支持在软件设置内一键**在线热更新 `yt-dlp` 解析规则**与管理本地沙箱 Cookie。
+  - 在任意 App 点系统 **「分享 → 万象下载」**，或点击链接选择 **「用万象下载选择 MP4/MP3/PNG」** 打开，直接弹出格式选择框；
+  - 下载文件自动存入手机系统相册（`Movies/OmniDown`、`Pictures/OmniDown`）、音乐（`Music/OmniDown`）与下载（`Download/OmniDown`）目录，并支持一键**在线热更新 `yt-dlp` 解析规则**。
 
 ### 2. 24×365 永久在线手机网页版 PWA（iPhone / 免安装直接保存网址）
 - **永久手机网址**：**https://y98821866-hash.github.io/omnidown/**

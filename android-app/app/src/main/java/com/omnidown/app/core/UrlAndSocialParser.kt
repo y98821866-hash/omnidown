@@ -4,6 +4,7 @@ import com.omnidown.app.model.Capabilities
 import com.omnidown.app.model.ImageItem
 import com.omnidown.app.model.QualityOption
 import com.omnidown.app.model.ResolvedMedia
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
@@ -27,11 +28,14 @@ object UrlAndSocialParser {
     private val ALBUM_OK_CODECS = listOf("avc1", "h264", "hvc1", "hev1", "hevc")
 
     val PLATFORM_DOMAINS: Map<String, List<String>> = linkedMapOf(
-        "bilibili" to listOf("bilibili.com", "b23.tv", "bilivideo.com", "hdslb.com"),
-        "douyin" to listOf("douyin.com", "iesdouyin.com", "douyinpic.com", "douyinvod.com", "douyinstatic.com"),
+        "bilibili" to listOf("bilibili.com", "b23.tv", "bilivideo.com", "bilivideo.cn", "hdslb.com"),
+        "douyin" to listOf(
+            "douyin.com", "iesdouyin.com", "douyinpic.com",
+            "douyinvod.com", "douyinstatic.com", "snssdk.com", "amemv.com"
+        ),
         "xiaohongshu" to listOf("xiaohongshu.com", "xhslink.com", "xhscdn.com"),
         "youtube" to listOf("youtube.com", "youtu.be", "googlevideo.com", "ytimg.com"),
-        "tiktok" to listOf("tiktok.com", "tiktokcdn.com"),
+        "tiktok" to listOf("tiktok.com", "tiktokcdn.com", "tiktokcdn-us.com", "tiktokcdn-eu.com", "tiktokv.com"),
         "twitter" to listOf("twitter.com", "x.com", "twimg.com", "t.co"),
         "instagram" to listOf("instagram.com", "cdninstagram.com", "instagr.am"),
         "reddit" to listOf("reddit.com", "redd.it", "v.redd.it", "i.redd.it")
@@ -44,11 +48,10 @@ object UrlAndSocialParser {
     }
 
     fun detectPlatform(url: String): String {
-        val host = try {
-            URI(url.trim()).host
-        } catch (_: Exception) {
-            null
-        } ?: return "web"
+        val trimmed = url.trim()
+        val host = trimmed.toHttpUrlOrNull()?.host
+            ?: runCatching { URI(trimmed).host }.getOrNull()
+            ?: return "web"
 
         for ((plat, domains) in PLATFORM_DOMAINS) {
             if (hostMatchesDomains(host, domains)) return plat

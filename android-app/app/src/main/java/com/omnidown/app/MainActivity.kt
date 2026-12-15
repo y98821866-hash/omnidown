@@ -2,6 +2,7 @@ package com.omnidown.app
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -15,12 +16,17 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import com.google.gson.Gson
+import com.omnidown.app.core.CookieLoginSpec
+import com.omnidown.app.core.CookiePlatformRegistry
+import com.omnidown.app.model.CookieLoginResult
 import com.omnidown.app.model.TaskCreatePayload
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.CoroutineScope
@@ -45,9 +51,50 @@ class MainActivity : AppCompatActivity() {
     private var pageLoaded = false
     private var pendingIntentShareText: String? = null
 
+    @Volatile
+    private var pendingCookieLoginCallId: String? = null
+
+    @Volatile
+    private var pendingCookieLoginSpec: CookieLoginSpec? = null
+
+    private lateinit var cookieLoginLauncher: ActivityResultLauncher<Intent>
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        cookieLoginLauncher = registerForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) { actResult ->
+            val callId = pendingCookieLoginCallId ?: return@registerForActivityResult
+            val fallbackSpec = pendingCookieLoginSpec
+            pendingCookieLoginCallId = null
+            pendingCookieLoginSpec = null
+
+            val latestCookies = omniApp.cookieStore.listStatus()
+            val data = actResult.data
+            if (actResult.resultCode == Activity.RESULT_OK && data != null) {
+                val payload = CookieLoginResult(
+                    saved = data.getBooleanExtra(CookieLoginActivity.EXTRA_SAVED, true),
+                    scope = data.getStringExtra(CookieLoginActivity.EXTRA_SCOPE) ?: (fallbackSpec?.scope ?: ""),
+                    label = data.getStringExtra(CookieLoginActivity.EXTRA_LABEL) ?: (fallbackSpec?.label ?: ""),
+                    cookie_count = data.getIntExtra(CookieLoginActivity.EXTRA_COOKIE_COUNT, 0),
+                    cookies = latestCookies,
+                    message = data.getStringExtra(CookieLoginActivity.EXTRA_MESSAGE) ?: "登录态已保存"
+                )
+                replyCallback(callId, true, gson.toJson(payload))
+            } else {
+                val payload = CookieLoginResult(
+                    saved = false,
+                    scope = fallbackSpec?.scope ?: "",
+                    label = fallbackSpec?.label ?: "",
+                    cookie_count = 0,
+                    cookies = latestCookies,
+                    message = "已取消网页登录"
+                )
+                replyCallback(callId, true, gson.toJson(payload))
+            }
+        }
 
         window.statusBarColor = Color.parseColor("#F5F4F0")
         window.navigationBarColor = Color.parseColor("#F5F4F0")
@@ -271,9 +318,57 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun saveCookieAsync(callId: String, scope: String, cookieText: String) {
+            uiScope.launch(Dispatchers.IO) {
+                try {
+                    omniApp.cookieStore.setCookie(scope, cookieText)
+                    replyCallback(callId, true, gson.toJson(omniApp.cookieStore.listStatus()))
+                } catch (e: Exception) {
+                    replyCallback(callId, false, e.message ?: "Cookie 格式无效，保存失败")
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun clearCookie(scope: String): String {
+            val recordedDomains = omniApp.cookieStore.readRecordedDomains(scope)
             omniApp.cookieStore.deleteCookie(scope)
+            runOnUiThread {
+                CookieLoginActivity.clearWebViewCookiesForScope(scope, recordedDomains)
+            }
             return gson.toJson(omniApp.cookieStore.listStatus())
+        }
+
+        @JavascriptInterface
+        fun loginCookieWebAsync(callId: String, targetScopeOrUrl: String) {
+            val spec = try {
+                CookiePlatformRegistry.resolveSpec(targetScopeOrUrl)
+            } catch (e: Exception) {
+                replyCallback(callId, false, e.message ?: "无效的登录网站地址")
+                return
+            }
+
+            runOnUiThread {
+                // Safely resolve any stale concurrent login callback if present
+                pendingCookieLoginCallId?.let { staleId ->
+                    val cancelled = CookieLoginResult(
+                        saved = false,
+                        scope = pendingCookieLoginSpec?.scope ?: "",
+                        label = pendingCookieLoginSpec?.label ?: "",
+                        cookie_count = 0,
+                        cookies = omniApp.cookieStore.listStatus(),
+                        message = "已切换至新的网页登录窗口"
+                    )
+                    replyCallback(staleId, true, gson.toJson(cancelled))
+                }
+                pendingCookieLoginCallId = callId
+                pendingCookieLoginSpec = spec
+
+                val intent = Intent(this@MainActivity, CookieLoginActivity::class.java).apply {
+                    putExtra(CookieLoginActivity.EXTRA_TARGET_SCOPE_OR_URL, targetScopeOrUrl)
+                }
+                cookieLoginLauncher.launch(intent)
+            }
         }
 
         @JavascriptInterface

@@ -4,6 +4,7 @@ import {
   nativeDeleteTask,
   nativeListCookies,
   nativeListTasks,
+  nativeLoginCookieWeb,
   nativeResolveMedia,
   nativeSaveCookie,
   nativeStartTask,
@@ -21,6 +22,7 @@ import {
   convertImageBlobToLosslessPng,
 } from "./engine/webConverter";
 import type {
+  CookieLoginResult,
   CookieStatusItem,
   EngineInfoResponse,
   ResolvedMedia,
@@ -386,6 +388,13 @@ export async function clearCookieScope(scope: string): Promise<CookieStatusItem[
     return nativeClearCookie(scope);
   }
   return [];
+}
+
+export async function loginCookieWeb(targetScopeOrUrl: string): Promise<CookieLoginResult> {
+  if (!isNativeAndroidApp()) {
+    throw new Error("内置网页登录提取仅支持 Android 独立版软件");
+  }
+  return nativeLoginCookieWeb(targetScopeOrUrl);
 }
 
 export async function getEngineInfo(): Promise<EngineInfoResponse> {

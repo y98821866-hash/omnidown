@@ -87,5 +87,17 @@ data class CookieStatusItem(
     val scope: String,
     val label: String,
     val configured: Boolean,
-    val updated_at: Double? = null
+    val updated_at: Double? = null,
+    val can_web_login: Boolean = true,
+    val login_url: String? = null,
+    val is_custom: Boolean = false
+)
+
+data class CookieLoginResult(
+    val saved: Boolean,
+    val scope: String,
+    val label: String,
+    val cookie_count: Int,
+    val cookies: List<CookieStatusItem>,
+    val message: String
 )
